@@ -1,0 +1,13 @@
+# Python bytecode (contains local workstation paths — never commit to a public repo)
+__pycache__/
+*.py[cod]
+
+# Local signing, key, and diagnostic artifacts (never commit)
+*.p12
+*.p8
+*.pem
+*.mobileprovision
+*.ipa
+*.enc
+*.symbols
+.DS_Store

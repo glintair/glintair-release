@@ -1,0 +1,136 @@
+name: iOS App Store Release
+
+# Manual dispatch ONLY — zero pull_request, pull_request_target, push, tag,
+# issue_comment, workflow_run, or schedule triggers.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Pinned 40-char lowercase commit SHA or semantic release tag (vX.Y.Z)"
+        required: true
+        type: string
+      upload_to_app_store:
+        description: "Upload signed .ipa directly to App Store Connect"
+        required: false
+        default: false
+        type: boolean
+      strip_protected_sky_assets:
+        description: "Strip protected sky datasets from iOS app bundle (requires HTTPS gateway)"
+        required: false
+        default: true
+        type: boolean
+      seal_symbols:
+        description: "Seal split Dart debug symbols with offline RSA public key"
+        required: false
+        default: false
+        type: boolean
+
+# Least-privilege token permissions: deny everything by default at workflow level.
+permissions: {}
+
+concurrency:
+  group: ios-appstore-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-release-ios:
+    name: Sealed iOS Build & App Store Upload
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 45
+    # All secrets live exclusively in this protected Environment (main-only + Required Reviewers).
+    # Zero repository-level secrets are used.
+    environment: app-store-release
+    permissions:
+      contents: read
+
+    steps:
+      # Guard runs BEFORE checkout and BEFORE any step receives secrets in env.
+      # Refuses execution if Actions debug logging is active or inputs fail validation.
+      - name: Enforce ref, trigger, debug-off, and input guards
+        env:
+          CHECK_EVENT_NAME: ${{ github.event_name }}
+          CHECK_REF: ${{ github.ref }}
+          INPUT_SOURCE_REF: ${{ inputs.source_ref }}
+          INPUT_UPLOAD_TO_APP_STORE: ${{ inputs.upload_to_app_store }}
+          INPUT_STRIP_PROTECTED_SKY_ASSETS: ${{ inputs.strip_protected_sky_assets }}
+          INPUT_SEAL_SYMBOLS: ${{ inputs.seal_symbols }}
+        run: |
+          set -euo pipefail
+
+          if [ "${RUNNER_DEBUG:-0}" = "1" ] || [ "${ACTIONS_STEP_DEBUG:-false}" = "true" ] || [ "${ACTIONS_RUNNER_DEBUG:-false}" = "true" ]; then
+            echo "[guard] Refusing to run while GitHub Actions debug logging is enabled." >&2
+            exit 1
+          fi
+
+          if [ "${CHECK_EVENT_NAME:-}" != "workflow_dispatch" ]; then
+            echo "[guard] Refusing unsupported trigger." >&2
+            exit 1
+          fi
+
+          if [ "${CHECK_REF:-}" != "refs/heads/main" ]; then
+            echo "[guard] Refusing execution outside refs/heads/main." >&2
+            exit 1
+          fi
+
+          sha_re='^[0-9a-f]{40}$'
+          tag_re='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if [[ ! "${INPUT_SOURCE_REF:-}" =~ $sha_re ]] && [[ ! "${INPUT_SOURCE_REF:-}" =~ $tag_re ]]; then
+            echo "[guard] Invalid source_ref format (expected 40-char lowercase hex SHA or vX.Y.Z tag)." >&2
+            exit 1
+          fi
+
+          for flag_name in INPUT_UPLOAD_TO_APP_STORE INPUT_STRIP_PROTECTED_SKY_ASSETS INPUT_SEAL_SYMBOLS; do
+            val="${!flag_name:-}"
+            if [ "$val" != "true" ] && [ "$val" != "false" ]; then
+              echo "[guard] Invalid boolean input: $flag_name" >&2
+              exit 1
+            fi
+          done
+
+          echo "[guard] Pre-flight workflow guards passed."
+
+      # Pinned full 40-char SHA, zero persisted git credentials, zero submodules.
+      - name: Checkout release pipeline scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          show-progress: false
+          submodules: false
+
+      # Pinned full 40-char SHA; package-manager-cache explicitly disabled (zero actions/cache).
+      - name: Setup Node.js for zero-dependency sealing utilities
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      # Individual secrets passed strictly via env (zero JSON blobs, zero ${{ }} in run).
+      # App Store Connect secrets are omitted entirely on upload_to_app_store=false dry-runs.
+      # Zero actions/cache and zero actions/upload-artifact anywhere in this workflow.
+      - name: Run sealed iOS build and App Store Connect upload
+        env:
+          INPUT_SOURCE_REF: ${{ inputs.source_ref }}
+          INPUT_UPLOAD_TO_APP_STORE: ${{ inputs.upload_to_app_store }}
+          INPUT_STRIP_PROTECTED_SKY_ASSETS: ${{ inputs.strip_protected_sky_assets }}
+          INPUT_SEAL_SYMBOLS: ${{ inputs.seal_symbols }}
+          SOURCE_DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          SOURCE_KNOWN_HOSTS: ${{ secrets.SOURCE_KNOWN_HOSTS }}
+          SOURCE_REPOSITORY: ${{ secrets.SOURCE_REPOSITORY }}
+          APPLE_DIST_CERT_P12_B64: ${{ secrets.APPLE_DIST_CERT_P12_B64 }}
+          APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_B64: ${{ secrets.APPLE_PROVISIONING_PROFILE_B64 }}
+          APPLE_WIDGET_PROVISIONING_PROFILE_B64: ${{ secrets.APPLE_WIDGET_PROVISIONING_PROFILE_B64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_BUNDLE_ID: ${{ secrets.APPLE_BUNDLE_ID }}
+          APPLE_WIDGET_BUNDLE_ID: ${{ secrets.APPLE_WIDGET_BUNDLE_ID }}
+          ASC_KEY_ID: ${{ inputs.upload_to_app_store && secrets.ASC_KEY_ID || '' }}
+          ASC_ISSUER_ID: ${{ inputs.upload_to_app_store && secrets.ASC_ISSUER_ID || '' }}
+          ASC_API_KEY_P8_B64: ${{ inputs.upload_to_app_store && secrets.ASC_API_KEY_P8_B64 || '' }}
+          OVERHEAD_API_BASE: ${{ secrets.OVERHEAD_API_BASE }}
+          DIAGNOSTICS_PUBLIC_KEY_PEM: ${{ secrets.DIAGNOSTICS_PUBLIC_KEY_PEM }}
+          SEALED_UPLOAD_URL: ${{ secrets.SEALED_UPLOAD_URL }}
+          SEALED_UPLOAD_BEARER_TOKEN: ${{ secrets.SEALED_UPLOAD_BEARER_TOKEN }}
+        run: /bin/bash ./scripts/build_and_upload_ios.sh
