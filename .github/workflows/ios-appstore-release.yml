@@ -38,7 +38,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 45
     # All secrets live exclusively in this protected Environment (main-only + Required Reviewers).
     # Zero repository-level secrets are used.
