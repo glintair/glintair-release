@@ -1,0 +1,264 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: '43 4 * * *'
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Branch (main), commit SHA, or tag"
+        required: false
+        default: "main"
+        type: string
+      upload_to_app_store:
+        description: "Upload build"
+        required: false
+        default: true
+        type: boolean
+      strip_assets:
+        description: "Strip optional assets"
+        required: false
+        default: true
+        type: boolean
+      seal_symbols:
+        description: "Seal symbols"
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: nightly-release
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    name: Nightly
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'schedule' && vars.NIGHTLY_SCHEDULE_DISABLED != 'true')
+      )
+    runs-on: xcode-27
+    timeout-minutes: 45
+    environment: app-store-release
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check
+        env:
+          CHECK_EVENT_NAME: ${{ github.event_name }}
+          CHECK_REF: ${{ github.ref }}
+          INPUT_SOURCE_REF: ${{ github.event_name == 'schedule' && 'main' || (inputs.source_ref != '' && inputs.source_ref || 'main') }}
+          INPUT_UPLOAD_TO_APP_STORE: ${{ github.event_name == 'schedule' && 'true' || inputs.upload_to_app_store }}
+          INPUT_STRIP_ASSETS: ${{ github.event_name == 'schedule' && 'true' || inputs.strip_assets }}
+          INPUT_SEAL_SYMBOLS: ${{ github.event_name == 'schedule' && 'false' || inputs.seal_symbols }}
+        run: |
+          set -euo pipefail
+
+          if [ "${RUNNER_DEBUG:-0}" = "1" ] || [ "${ACTIONS_STEP_DEBUG:-false}" = "true" ] || [ "${ACTIONS_RUNNER_DEBUG:-false}" = "true" ]; then
+            echo "Debug logging is not allowed." >&2
+            exit 1
+          fi
+
+          if { [ "${CHECK_EVENT_NAME:-}" != "schedule" ] && [ "${CHECK_EVENT_NAME:-}" != "workflow_dispatch" ]; } || [ "${CHECK_REF:-}" != "refs/heads/main" ]; then
+            echo "Unsupported trigger or ref." >&2
+            exit 1
+          fi
+
+          sha_re='^[0-9a-f]{40}$'
+          tag_re='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if [ "${INPUT_SOURCE_REF:-}" != "main" ] && [[ ! "${INPUT_SOURCE_REF:-}" =~ $sha_re ]] && [[ ! "${INPUT_SOURCE_REF:-}" =~ $tag_re ]]; then
+            echo "Invalid source_ref." >&2
+            exit 1
+          fi
+
+          for flag_name in INPUT_UPLOAD_TO_APP_STORE INPUT_STRIP_ASSETS INPUT_SEAL_SYMBOLS; do
+            val="${!flag_name:-}"
+            if [ "$val" != "true" ] && [ "$val" != "false" ]; then
+              echo "Invalid boolean input." >&2
+              exit 1
+            fi
+          done
+
+      - name: Setup
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Run
+        env:
+          RAW_SOURCE_REF: ${{ github.event_name == 'schedule' && 'main' || (inputs.source_ref != '' && inputs.source_ref || 'main') }}
+          INPUT_UPLOAD_TO_APP_STORE: ${{ github.event_name == 'schedule' && 'true' || inputs.upload_to_app_store }}
+          INPUT_OPT: ${{ github.event_name == 'schedule' && 'true' || inputs.strip_assets }}
+          INPUT_SEAL_SYMBOLS: ${{ github.event_name == 'schedule' && 'false' || inputs.seal_symbols }}
+          INPUT_AUTO_BUILD_NUMBER: "true"
+          SOURCE_DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          SOURCE_KNOWN_HOSTS: ${{ secrets.SOURCE_KNOWN_HOSTS }}
+          SOURCE_REPOSITORY: ${{ secrets.SOURCE_REPOSITORY }}
+          APPLE_DIST_CERT_P12_B64: ${{ secrets.APPLE_DIST_CERT_P12_B64 }}
+          APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_B64: ${{ secrets.APPLE_PROVISIONING_PROFILE_B64 }}
+          APPLE_WIDGET_PROVISIONING_PROFILE_B64: ${{ secrets.APPLE_WIDGET_PROVISIONING_PROFILE_B64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_BUNDLE_ID: ${{ secrets.APPLE_BUNDLE_ID }}
+          APPLE_WIDGET_BUNDLE_ID: ${{ secrets.APPLE_WIDGET_BUNDLE_ID }}
+          ASC_KEY_ID: ${{ (github.event_name == 'schedule' || inputs.upload_to_app_store) && secrets.ASC_KEY_ID || '' }}
+          ASC_ISSUER_ID: ${{ (github.event_name == 'schedule' || inputs.upload_to_app_store) && secrets.ASC_ISSUER_ID || '' }}
+          ASC_API_KEY_P8_B64: ${{ (github.event_name == 'schedule' || inputs.upload_to_app_store) && secrets.ASC_API_KEY_P8_B64 || '' }}
+          OVERHEAD_API_BASE: ${{ secrets.OVERHEAD_API_BASE }}
+          DIAGNOSTICS_PUBLIC_KEY_PEM: ${{ secrets.DIAGNOSTICS_PUBLIC_KEY_PEM }}
+          SEALED_UPLOAD_URL: ${{ secrets.SEALED_UPLOAD_URL }}
+          SEALED_UPLOAD_BEARER_TOKEN: ${{ secrets.SEALED_UPLOAD_BEARER_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          if [ "${RUNNER_DEBUG:-0}" = "1" ] || [ "${ACTIONS_STEP_DEBUG:-false}" = "true" ] || [ "${ACTIONS_RUNNER_DEBUG:-false}" = "true" ]; then
+            echo "Debug logging is not allowed." >&2
+            exit 1
+          fi
+
+          sha_re='^[0-9a-f]{40}$'
+          tag_re='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          ssh_scp_re='^git@[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9._/-]+(\.git)?$'
+          ssh_url_re='^ssh://git@[A-Za-z0-9][A-Za-z0-9._-]*(:[0-9]+)?/[A-Za-z0-9._/-]+(\.git)?$'
+
+          if [ "${RAW_SOURCE_REF:-}" != "main" ] && [[ ! "${RAW_SOURCE_REF:-}" =~ $sha_re ]] && [[ ! "${RAW_SOURCE_REF:-}" =~ $tag_re ]]; then
+            echo "Invalid source_ref." >&2
+            exit 1
+          fi
+          if [ -z "${SOURCE_DEPLOY_KEY:-}" ] || [ -z "${SOURCE_KNOWN_HOSTS:-}" ] || [ -z "${SOURCE_REPOSITORY:-}" ]; then
+            echo "Missing source configuration." >&2
+            exit 1
+          fi
+          if [[ "$SOURCE_REPOSITORY" == *".."* ]] || { [[ ! "$SOURCE_REPOSITORY" =~ $ssh_scp_re ]] && [[ ! "$SOURCE_REPOSITORY" =~ $ssh_url_re ]]; }; then
+            echo "Invalid source repository." >&2
+            exit 1
+          fi
+
+          export INPUT_STRIP_PROTECTED_SKY_ASSETS="${INPUT_OPT:-true}"
+          unset INPUT_OPT
+
+          BOOT_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/rel-XXXXXXXXXX")"
+          chmod 700 "$BOOT_DIR"
+          work_re='^[A-Za-z0-9_./-]+$'
+          if [[ ! "$BOOT_DIR" =~ $work_re ]]; then
+            rm -rf "$BOOT_DIR" >/dev/null 2>&1 || true
+            echo "Unsafe temporary path." >&2
+            exit 1
+          fi
+
+          scrub() {
+            local f="$1"
+            if [ -n "$f" ] && [ -f "$f" ] && [ ! -L "$f" ]; then
+              local sz
+              sz="$(wc -c < "$f" 2>/dev/null | tr -d '[:space:]' || printf '0')"
+              if [ -n "$sz" ] && [ "$sz" -gt 0 ] 2>/dev/null; then
+                dd if=/dev/zero of="$f" bs=1 count="$sz" conv=notrunc >/dev/null 2>&1 || true
+              fi
+              rm -f "$f" >/dev/null 2>&1 || true
+            fi
+          }
+
+          cleanup_boot() {
+            local rc=$?
+            set +e
+            scrub "$BOOT_DIR/k"
+            scrub "$BOOT_DIR/kh"
+            rm -rf "$BOOT_DIR" >/dev/null 2>&1 || true
+            exit "$rc"
+          }
+          trap cleanup_boot EXIT
+
+          printf '%s\n' "$SOURCE_DEPLOY_KEY" | tr -d '\r' > "$BOOT_DIR/k"
+          chmod 600 "$BOOT_DIR/k"
+          printf '%s\n' "$SOURCE_KNOWN_HOSTS" | tr -d '\r' > "$BOOT_DIR/kh"
+          chmod 600 "$BOOT_DIR/kh"
+
+          if [ "$RAW_SOURCE_REF" = "main" ]; then
+            FETCH_SPEC="refs/heads/main"
+          elif [[ "$RAW_SOURCE_REF" =~ $sha_re ]]; then
+            FETCH_SPEC="$RAW_SOURCE_REF"
+          else
+            FETCH_SPEC="refs/tags/${RAW_SOURCE_REF}:refs/tags/${RAW_SOURCE_REF}"
+          fi
+
+          GIT_SSH_CMD="ssh -F /dev/null -i '${BOOT_DIR}/k' -o IdentitiesOnly=yes -o IdentityAgent=none -o StrictHostKeyChecking=yes -o UserKnownHostsFile='${BOOT_DIR}/kh' -o GlobalKnownHostsFile=/dev/null -o BatchMode=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o ForwardAgent=no -o ClearAllForwardings=yes -o ControlMaster=no -o ConnectTimeout=30"
+
+          mkdir -p "$BOOT_DIR/r" "$BOOT_DIR/scripts"
+          chmod 700 "$BOOT_DIR/r" "$BOOT_DIR/scripts"
+
+          env -i \
+            PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin" \
+            HOME="$BOOT_DIR" \
+            TMPDIR="$BOOT_DIR" \
+            GIT_TERMINAL_PROMPT=0 \
+            GIT_CONFIG_NOSYSTEM=1 \
+            GIT_CONFIG_GLOBAL=/dev/null \
+            GIT_SSH_COMMAND="$GIT_SSH_CMD" \
+            GIT_CONFIG_COUNT=6 \
+            GIT_CONFIG_KEY_0=protocol.allow \
+            GIT_CONFIG_VALUE_0=never \
+            GIT_CONFIG_KEY_1=protocol.ssh.allow \
+            GIT_CONFIG_VALUE_1=always \
+            GIT_CONFIG_KEY_2=core.hooksPath \
+            GIT_CONFIG_VALUE_2=/dev/null \
+            GIT_CONFIG_KEY_3=submodule.recurse \
+            GIT_CONFIG_VALUE_3=false \
+            GIT_CONFIG_KEY_4=core.symlinks \
+            GIT_CONFIG_VALUE_4=false \
+            GIT_CONFIG_KEY_5=transfer.fsckObjects \
+            GIT_CONFIG_VALUE_5=true \
+            /bin/bash -c '
+              set -euo pipefail
+              git init -q "$1"
+              git -C "$1" fetch --no-tags --depth=1 -- "$2" "$3"
+              resolved="$(git -C "$1" rev-parse --verify "FETCH_HEAD^{commit}")"
+              printf "%s\n" "$resolved" > "$4"
+              git -C "$1" ls-tree -r FETCH_HEAD > "$5"
+              git -C "$1" checkout FETCH_HEAD -- deploy/ios-release-repo/scripts
+            ' _ "$BOOT_DIR/r" "$SOURCE_REPOSITORY" "$FETCH_SPEC" "$BOOT_DIR/sha" "$BOOT_DIR/tree" >/dev/null 2>&1 \
+            || { echo "Bootstrap failed." >&2; exit 1; }
+
+          RESOLVED_SHA="$(tr -d '[:space:]' < "$BOOT_DIR/sha")"
+          rm -f "$BOOT_DIR/sha"
+          if [[ ! "$RESOLVED_SHA" =~ $sha_re ]]; then
+            echo "Invalid resolved commit." >&2
+            exit 1
+          fi
+          if [[ "$RAW_SOURCE_REF" =~ $sha_re ]] && [ "$RESOLVED_SHA" != "$RAW_SOURCE_REF" ]; then
+            echo "Commit mismatch." >&2
+            exit 1
+          fi
+          if grep -Eq '^(120000|160000) ' "$BOOT_DIR/tree"; then
+            echo "Invalid tree entry." >&2
+            exit 1
+          fi
+          rm -f "$BOOT_DIR/tree"
+          if [ -n "$(find "$BOOT_DIR/r" -type l -print -quit)" ]; then
+            echo "Invalid link." >&2
+            exit 1
+          fi
+
+          for fname in build_and_upload_ios.sh validate_profile.py seal_diagnostics.mjs asc_build_number.mjs; do
+            src_f="$BOOT_DIR/r/deploy/ios-release-repo/scripts/$fname"
+            if [ ! -f "$src_f" ] || [ -L "$src_f" ]; then
+              echo "Missing runner script." >&2
+              exit 1
+            fi
+            cp "$src_f" "$BOOT_DIR/scripts/$fname"
+          done
+          chmod 700 "$BOOT_DIR/scripts/build_and_upload_ios.sh" "$BOOT_DIR/scripts/asc_build_number.mjs"
+
+          rm -rf "$BOOT_DIR/r"
+          scrub "$BOOT_DIR/k"
+          scrub "$BOOT_DIR/kh"
+          export INPUT_SOURCE_REF="$RESOLVED_SHA"
+          unset RESOLVED_SHA RAW_SOURCE_REF FETCH_SPEC GIT_SSH_CMD
+
+          /bin/bash "$BOOT_DIR/scripts/build_and_upload_ios.sh"
