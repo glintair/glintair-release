@@ -43,7 +43,7 @@ jobs:
       )
     runs-on: xcode-27
     timeout-minutes: 45
-    environment: app-store-release
+    environment: nightly-testflight
     permissions:
       contents: read
 
