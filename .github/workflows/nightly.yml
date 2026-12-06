@@ -87,7 +87,7 @@ jobs:
       - name: Setup
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "22"
+          node-version: "24.21.0"
           package-manager-cache: false
 
       - name: Run
@@ -110,7 +110,7 @@ jobs:
           ASC_KEY_ID: ${{ (github.event_name == 'schedule' || inputs.upload_to_app_store) && secrets.ASC_KEY_ID || '' }}
           ASC_ISSUER_ID: ${{ (github.event_name == 'schedule' || inputs.upload_to_app_store) && secrets.ASC_ISSUER_ID || '' }}
           ASC_API_KEY_P8_B64: ${{ (github.event_name == 'schedule' || inputs.upload_to_app_store) && secrets.ASC_API_KEY_P8_B64 || '' }}
-          OVERHEAD_API_BASE: ${{ secrets.OVERHEAD_API_BASE }}
+          GLINTAIR_API_BASE: ${{ secrets.GLINTAIR_API_BASE }}
           DIAGNOSTICS_PUBLIC_KEY_PEM: ${{ secrets.DIAGNOSTICS_PUBLIC_KEY_PEM }}
           SEALED_UPLOAD_URL: ${{ secrets.SEALED_UPLOAD_URL }}
           SEALED_UPLOAD_BEARER_TOKEN: ${{ secrets.SEALED_UPLOAD_BEARER_TOKEN }}
