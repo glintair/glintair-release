@@ -103,7 +103,7 @@ jobs:
           ASC_KEY_ID: ${{ inputs.upload_to_app_store && secrets.ASC_KEY_ID || '' }}
           ASC_ISSUER_ID: ${{ inputs.upload_to_app_store && secrets.ASC_ISSUER_ID || '' }}
           ASC_API_KEY_P8_B64: ${{ inputs.upload_to_app_store && secrets.ASC_API_KEY_P8_B64 || '' }}
-          OVERHEAD_API_BASE: ${{ secrets.OVERHEAD_API_BASE }}
+          GLINTAIR_API_BASE: ${{ secrets.GLINTAIR_API_BASE }}
           DIAGNOSTICS_PUBLIC_KEY_PEM: ${{ secrets.DIAGNOSTICS_PUBLIC_KEY_PEM }}
           SEALED_UPLOAD_URL: ${{ secrets.SEALED_UPLOAD_URL }}
           SEALED_UPLOAD_BEARER_TOKEN: ${{ secrets.SEALED_UPLOAD_BEARER_TOKEN }}
