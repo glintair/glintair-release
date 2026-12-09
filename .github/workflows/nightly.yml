@@ -29,7 +29,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: nightly-release
+  group: ios-appstore-upload
   cancel-in-progress: false
 
 jobs:
@@ -43,6 +43,8 @@ jobs:
       )
     runs-on: xcode-27
     timeout-minutes: 45
+    # Keep `nightly-testflight` (unattended nightly TestFlight uploads without manual
+    # reviewer approval) distinct from `app-store-release` (manual gated releases).
     environment: nightly-testflight
     permissions:
       contents: read
@@ -110,7 +112,11 @@ jobs:
           ASC_KEY_ID: ${{ (github.event_name == 'schedule' || inputs.upload_to_app_store) && secrets.ASC_KEY_ID || '' }}
           ASC_ISSUER_ID: ${{ (github.event_name == 'schedule' || inputs.upload_to_app_store) && secrets.ASC_ISSUER_ID || '' }}
           ASC_API_KEY_P8_B64: ${{ (github.event_name == 'schedule' || inputs.upload_to_app_store) && secrets.ASC_API_KEY_P8_B64 || '' }}
+          ASC_APP_ID: ${{ (github.event_name == 'schedule' || inputs.upload_to_app_store) && secrets.ASC_APP_ID || '' }}
+          INTERNAL_TESTER_EMAILS: ${{ (github.event_name == 'schedule' || inputs.upload_to_app_store) && secrets.INTERNAL_TESTER_EMAILS || '' }}
           GLINTAIR_API_BASE: ${{ secrets.GLINTAIR_API_BASE }}
+          GLINTAIR_MANIFEST_SIGNING_SECRET: ${{ secrets.GLINTAIR_MANIFEST_SIGNING_SECRET }}
+          GLINTAIR_MANIFEST_SIGNING_KEY_ID: ${{ secrets.GLINTAIR_MANIFEST_SIGNING_KEY_ID || vars.GLINTAIR_MANIFEST_SIGNING_KEY_ID }}
           DIAGNOSTICS_PUBLIC_KEY_PEM: ${{ secrets.DIAGNOSTICS_PUBLIC_KEY_PEM }}
           SEALED_UPLOAD_URL: ${{ secrets.SEALED_UPLOAD_URL }}
           SEALED_UPLOAD_BEARER_TOKEN: ${{ secrets.SEALED_UPLOAD_BEARER_TOKEN }}

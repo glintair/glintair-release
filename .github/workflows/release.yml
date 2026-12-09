@@ -22,11 +22,21 @@ on:
         required: false
         default: false
         type: boolean
+      auto_build_number:
+        description: "Resolve monotonic build number from App Store Connect"
+        required: false
+        default: true
+        type: boolean
+      build_number:
+        description: "Optional explicit positive integer CFBundleVersion override"
+        required: false
+        default: ""
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: release
+  group: ios-appstore-upload
   cancel-in-progress: false
 
 jobs:
@@ -50,6 +60,8 @@ jobs:
           INPUT_UPLOAD_TO_APP_STORE: ${{ inputs.upload_to_app_store }}
           INPUT_STRIP_ASSETS: ${{ inputs.strip_assets }}
           INPUT_SEAL_SYMBOLS: ${{ inputs.seal_symbols }}
+          INPUT_AUTO_BUILD_NUMBER: ${{ inputs.auto_build_number }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           set -euo pipefail
 
@@ -70,13 +82,19 @@ jobs:
             exit 1
           fi
 
-          for flag_name in INPUT_UPLOAD_TO_APP_STORE INPUT_STRIP_ASSETS INPUT_SEAL_SYMBOLS; do
+          for flag_name in INPUT_UPLOAD_TO_APP_STORE INPUT_STRIP_ASSETS INPUT_SEAL_SYMBOLS INPUT_AUTO_BUILD_NUMBER; do
             val="${!flag_name:-}"
             if [ "$val" != "true" ] && [ "$val" != "false" ]; then
               echo "Invalid boolean input." >&2
               exit 1
             fi
           done
+
+          build_num_re='^[1-9][0-9]{0,17}$'
+          if [ -n "${INPUT_BUILD_NUMBER:-}" ] && [[ ! "${INPUT_BUILD_NUMBER:-}" =~ $build_num_re ]]; then
+            echo "Invalid build_number." >&2
+            exit 1
+          fi
 
       - name: Setup
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -90,6 +108,8 @@ jobs:
           INPUT_UPLOAD_TO_APP_STORE: ${{ inputs.upload_to_app_store }}
           INPUT_OPT: ${{ inputs.strip_assets }}
           INPUT_SEAL_SYMBOLS: ${{ inputs.seal_symbols }}
+          INPUT_AUTO_BUILD_NUMBER: ${{ inputs.auto_build_number }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
           SOURCE_DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
           SOURCE_KNOWN_HOSTS: ${{ secrets.SOURCE_KNOWN_HOSTS }}
           SOURCE_REPOSITORY: ${{ secrets.SOURCE_REPOSITORY }}
@@ -103,7 +123,11 @@ jobs:
           ASC_KEY_ID: ${{ inputs.upload_to_app_store && secrets.ASC_KEY_ID || '' }}
           ASC_ISSUER_ID: ${{ inputs.upload_to_app_store && secrets.ASC_ISSUER_ID || '' }}
           ASC_API_KEY_P8_B64: ${{ inputs.upload_to_app_store && secrets.ASC_API_KEY_P8_B64 || '' }}
+          ASC_APP_ID: ${{ inputs.upload_to_app_store && secrets.ASC_APP_ID || '' }}
+          INTERNAL_TESTER_EMAILS: ${{ inputs.upload_to_app_store && secrets.INTERNAL_TESTER_EMAILS || '' }}
           GLINTAIR_API_BASE: ${{ secrets.GLINTAIR_API_BASE }}
+          GLINTAIR_MANIFEST_SIGNING_SECRET: ${{ secrets.GLINTAIR_MANIFEST_SIGNING_SECRET }}
+          GLINTAIR_MANIFEST_SIGNING_KEY_ID: ${{ secrets.GLINTAIR_MANIFEST_SIGNING_KEY_ID || vars.GLINTAIR_MANIFEST_SIGNING_KEY_ID }}
           DIAGNOSTICS_PUBLIC_KEY_PEM: ${{ secrets.DIAGNOSTICS_PUBLIC_KEY_PEM }}
           SEALED_UPLOAD_URL: ${{ secrets.SEALED_UPLOAD_URL }}
           SEALED_UPLOAD_BEARER_TOKEN: ${{ secrets.SEALED_UPLOAD_BEARER_TOKEN }}
@@ -236,7 +260,7 @@ jobs:
             exit 1
           fi
 
-          for fname in build_and_upload_ios.sh validate_profile.py seal_diagnostics.mjs; do
+          for fname in build_and_upload_ios.sh validate_profile.py seal_diagnostics.mjs asc_build_number.mjs; do
             src_f="$BOOT_DIR/r/deploy/ios-release-repo/scripts/$fname"
             if [ ! -f "$src_f" ] || [ -L "$src_f" ]; then
               echo "Missing runner script." >&2
@@ -244,7 +268,7 @@ jobs:
             fi
             cp "$src_f" "$BOOT_DIR/scripts/$fname"
           done
-          chmod 700 "$BOOT_DIR/scripts/build_and_upload_ios.sh"
+          chmod 700 "$BOOT_DIR/scripts/build_and_upload_ios.sh" "$BOOT_DIR/scripts/asc_build_number.mjs"
 
           rm -rf "$BOOT_DIR/r"
           scrub "$BOOT_DIR/k"
