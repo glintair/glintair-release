@@ -111,6 +111,9 @@ jobs:
           SOURCE_REPO: ${{ secrets.SOURCE_REPO || secrets.SOURCE_REPOSITORY }}
           SOURCE_DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
           SOURCE_KNOWN_HOSTS: ${{ secrets.SOURCE_KNOWN_HOSTS }}
+          PUB_DEP_REPO: ${{ secrets.PUB_DEP_REPO }}
+          PUB_DEP_DEPLOY_KEY: ${{ secrets.PUB_DEP_DEPLOY_KEY }}
+          PUB_DEP_KNOWN_HOSTS: ${{ secrets.PUB_DEP_KNOWN_HOSTS || secrets.SOURCE_KNOWN_HOSTS }}
           RELEASE_MANIFEST_PATH: ${{ vars.RELEASE_MANIFEST_PATH || 'deploy/release.toml' }}
           INPUT_SOURCE_REF: ${{ github.event_name == 'schedule' && 'main' || (inputs.source_ref != '' && inputs.source_ref || 'main') }}
           INPUT_UPLOAD_TO_APP_STORE: ${{ github.event_name == 'schedule' && 'true' || inputs.upload_to_app_store }}
@@ -139,13 +142,37 @@ jobs:
           set -euo pipefail
           umask 077
           WORK_SRC="$(mktemp -d "${RUNNER_TEMP:-/tmp}/src-XXXXXXXXXX")"
-          chmod 700 "$WORK_SRC"
-          trap 'rm -rf "$WORK_SRC" >/dev/null 2>&1 || true' EXIT
+          WORK_DEPS="$(mktemp -d "${RUNNER_TEMP:-/tmp}/deps-XXXXXXXXXX")"
+          chmod 700 "$WORK_SRC" "$WORK_DEPS"
+          trap 'rm -rf "$WORK_SRC" "$WORK_DEPS" >/dev/null 2>&1 || true' EXIT
           bash scripts/bootstrap-release.sh -- checkout \
             --repo "${SOURCE_REPO}" \
             --ref "${INPUT_SOURCE_REF}" \
             --dest "${WORK_SRC}"
           unset SOURCE_DEPLOY_KEY SOURCE_KNOWN_HOSTS SOURCE_REPO
+          if [ -n "${PUB_DEP_REPO:-}" ] || [ -n "${PUB_DEP_DEPLOY_KEY:-}" ]; then
+            if [ -z "${PUB_DEP_REPO:-}" ] || [ -z "${PUB_DEP_DEPLOY_KEY:-}" ] || [ -z "${PUB_DEP_KNOWN_HOSTS:-}" ]; then
+              echo "[release] ERROR: Incomplete private dependency checkout credentials." >&2
+              exit 1
+            fi
+            IFS=$'\t' read -r DEP_REF DEP_SHA < <(node --input-type=module -e '
+              import fs from "node:fs";
+              const txt = fs.readFileSync(process.argv[1], "utf8");
+              const matches = [...txt.matchAll(/ref:\s*"([^"]+)"\s*\n\s*resolved-ref:\s*"([0-9a-f]{40})"\s*\n\s*url:\s*"https:\/\/[^"]+"\s*\n\s*source:\s*git\b/g)];
+              if (matches.length !== 1) process.exit(1);
+              process.stdout.write(`${matches[0][1]}\t${matches[0][2]}\n`);
+            ' "${WORK_SRC}/pubspec.lock")
+            bash scripts/bootstrap-release.sh --no-source -- checkout \
+              --repo "${PUB_DEP_REPO}" \
+              --ref "${DEP_REF}" \
+              --expected-sha "${DEP_SHA}" \
+              --key-env PUB_DEP_DEPLOY_KEY \
+              --known-hosts-env PUB_DEP_KNOWN_HOSTS \
+              --strip-git false \
+              --dest "${WORK_DEPS}/dep"
+            export GLINTAIR_PUB_DEP_DIR="${WORK_DEPS}/dep"
+          fi
+          unset PUB_DEP_DEPLOY_KEY PUB_DEP_KNOWN_HOSTS PUB_DEP_REPO DEP_REF DEP_SHA
           bash scripts/bootstrap-release.sh --no-source -- pipeline run \
             --manifest "${WORK_SRC}/${RELEASE_MANIFEST_PATH}" \
             --source-root "${WORK_SRC}" \
