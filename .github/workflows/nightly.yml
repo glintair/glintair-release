@@ -36,6 +36,7 @@ jobs:
   nightly:
     name: Nightly
     if: >-
+      github.repository == 'glintair/glintair-release' &&
       github.ref == 'refs/heads/main' &&
       (
         github.event_name == 'workflow_dispatch' ||
@@ -100,6 +101,13 @@ jobs:
           RELEASE_LIB_SHA: ${{ vars.RELEASE_LIB_SHA }}
           RELEASE_LIB_DEPLOY_KEY: ${{ secrets.RELEASE_LIB_DEPLOY_KEY }}
           RELEASE_LIB_KNOWN_HOSTS: ${{ secrets.RELEASE_LIB_KNOWN_HOSTS || secrets.SOURCE_KNOWN_HOSTS }}
+          RELEASE_LIB_OCI_IMAGE: ${{ secrets.RELEASE_LIB_OCI_IMAGE }}
+          RELEASE_LIB_OCI_TAG: ${{ vars.RELEASE_LIB_OCI_TAG }}
+          RELEASE_LIB_OCI_USERNAME: ${{ secrets.RELEASE_LIB_OCI_USERNAME }}
+          RELEASE_LIB_OCI_TOKEN: ${{ secrets.RELEASE_LIB_OCI_TOKEN }}
+          RELEASE_LIB_BIN_SHA256: ${{ vars.RELEASE_LIB_BIN_SHA256 }}
+          RELEASE_LIB_BIN_REQUIRED: ${{ vars.RELEASE_LIB_BIN_REQUIRED }}
+          RELEASE_LIB_BIN_TOKEN: ${{ secrets.RELEASE_LIB_BIN_TOKEN }}
           SOURCE_REPO: ${{ secrets.SOURCE_REPO || secrets.SOURCE_REPOSITORY }}
           SOURCE_DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
           SOURCE_KNOWN_HOSTS: ${{ secrets.SOURCE_KNOWN_HOSTS }}
