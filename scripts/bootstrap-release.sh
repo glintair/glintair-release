@@ -23,7 +23,7 @@
 #     SOURCE_KNOWN_HOSTS       (pinned SSH host keys for SOURCE_REPO)
 #
 # Usage:
-#   bootstrap-release.sh [--dry-run] [--no-source] -- <omnisolo-release args...>
+#   bootstrap-release.sh [--dry-run] [--no-source] -- <omni-release args...>
 set -euo pipefail
 umask 077
 
@@ -332,9 +332,9 @@ CACHED_SHA=""
 
 if [ -n "${RUNNER_TEMP:-}" ] && [ -d "$RUNNER_TEMP" ] && [ ! -L "$RUNNER_TEMP" ] && [ -n "$CACHE_SHA_ID" ]; then
   RUNNER_TMP_CANON="$(cd "$RUNNER_TEMP" && pwd -P)"
-  BIN_CACHE_DIR="${RUNNER_TMP_CANON}/omnisolo-release-bin"
-  CACHED_BIN="${BIN_CACHE_DIR}/omnisolo-release-${CACHE_SHA_ID}-${CACHE_ARCH}"
-  CACHED_SHA="${BIN_CACHE_DIR}/omnisolo-release-${CACHE_SHA_ID}-${CACHE_ARCH}.sha256"
+  BIN_CACHE_DIR="${RUNNER_TMP_CANON}/omni-release-bin"
+  CACHED_BIN="${BIN_CACHE_DIR}/omni-release-${CACHE_SHA_ID}-${CACHE_ARCH}"
+  CACHED_SHA="${BIN_CACHE_DIR}/omni-release-${CACHE_SHA_ID}-${CACHE_ARCH}.sha256"
 
   if [ -L "$BIN_CACHE_DIR" ]; then
     BIN_CACHE_DIR=""
@@ -400,9 +400,9 @@ install_unverified_to_boot() {
   local src_bin="$1"
   mkdir -p "$BOOT_DIR/bin"
   chmod 700 "$BOOT_DIR/bin"
-  cp "$src_bin" "$BOOT_DIR/bin/omnisolo-release"
-  chmod 500 "$BOOT_DIR/bin/omnisolo-release"
-  BIN_PATH="$BOOT_DIR/bin/omnisolo-release"
+  cp "$src_bin" "$BOOT_DIR/bin/omni-release"
+  chmod 500 "$BOOT_DIR/bin/omni-release"
+  BIN_PATH="$BOOT_DIR/bin/omni-release"
 }
 
 write_cfg_file() {
@@ -490,14 +490,14 @@ verify_and_extract_targz() {
   if [ -z "$tar_paths" ] || [ -z "$tar_verbose" ]; then rm -f "$archive_file"; echo "[bootstrap] ERROR: Prebuilt release archive is empty." >&2; exit 1; fi
   if printf '%s\n' "$tar_paths" | grep -Eq '(^/|(^|/)\.\.(/|$)|\\)'; then rm -f "$archive_file"; echo "[bootstrap] ERROR: Refusing prebuilt archive with unsafe path traversal." >&2; exit 1; fi
   if printf '%s\n' "$tar_verbose" | grep -Evq '^[-d]'; then rm -f "$archive_file"; echo "[bootstrap] ERROR: Refusing prebuilt archive containing symlinks, hardlinks, or special files." >&2; exit 1; fi
-  if printf '%s\n' "$tar_paths" | grep -Fxq 'omnisolo-release'; then tar_member='omnisolo-release'; elif printf '%s\n' "$tar_paths" | grep -Fxq './omnisolo-release'; then tar_member='./omnisolo-release'; else rm -f "$archive_file"; echo "[bootstrap] ERROR: Prebuilt archive missing omnisolo-release binary." >&2; exit 1; fi
-  if ! printf '%s\n' "$tar_verbose" | grep -Eq "^-.*( |\\./)omnisolo-release$"; then rm -f "$archive_file"; echo "[bootstrap] ERROR: omnisolo-release archive entry is not a regular file." >&2; exit 1; fi
+  if printf '%s\n' "$tar_paths" | grep -Fxq 'omni-release'; then tar_member='omni-release'; elif printf '%s\n' "$tar_paths" | grep -Fxq './omni-release'; then tar_member='./omni-release'; else rm -f "$archive_file"; echo "[bootstrap] ERROR: Prebuilt archive missing omni-release binary." >&2; exit 1; fi
+  if ! printf '%s\n' "$tar_verbose" | grep -Eq "^-.*( |\\./)omni-release$"; then rm -f "$archive_file"; echo "[bootstrap] ERROR: omni-release archive entry is not a regular file." >&2; exit 1; fi
 
   mkdir -p "$BOOT_DIR/extract" && chmod 700 "$BOOT_DIR/extract"
   tar -xzf "$archive_file" -C "$BOOT_DIR/extract" "$tar_member" >/dev/null 2>&1 || { rm -f "$archive_file"; rm -rf "$BOOT_DIR/extract"; echo "[bootstrap] ERROR: Prebuilt archive extraction failed." >&2; exit 1; }
   rm -f "$archive_file"
   if [ -n "$(find "$BOOT_DIR/extract" -type l -print -quit)" ]; then rm -rf "$BOOT_DIR/extract"; echo "[bootstrap] ERROR: Refusing extracted symbolic link." >&2; exit 1; fi
-  local extracted_bin="$BOOT_DIR/extract/omnisolo-release"
+  local extracted_bin="$BOOT_DIR/extract/omni-release"
   if [ ! -f "$extracted_bin" ] || [ -L "$extracted_bin" ]; then rm -rf "$BOOT_DIR/extract"; echo "[bootstrap] ERROR: Extracted release CLI binary missing or invalid." >&2; exit 1; fi
   chmod 500 "$extracted_bin"
   write_cached_binary "$extracted_bin" "archive:${RELEASE_LIB_BIN_SHA256}" || install_unverified_to_boot "$extracted_bin"
@@ -600,7 +600,7 @@ fetch_prebuilt_archive() {
       api_base="${RELEASE_LIB_GITHUB_API_BASE%/}"
       expected_prefix_re="^http://(127\\.0\\.0\\.1|\\[::1\\]):[0-9]{1,5}"
     fi
-    local asset_name="omnisolo-release-${RELEASE_LIB_REF}-${OS_ARCH}.${ext}"
+    local asset_name="omni-release-${RELEASE_LIB_REF}-${OS_ARCH}.${ext}"
     local meta_url="${api_base}/repos/${gh_owner}/${gh_repo}/releases/tags/${RELEASE_LIB_REF}"
     local auth_line=""
     [ -n "$RELEASE_LIB_BIN_TOKEN" ] && auth_line="header = \"Authorization: Bearer ${RELEASE_LIB_BIN_TOKEN}\""
@@ -751,11 +751,11 @@ if [ -z "$BIN_PATH" ]; then
     CARGO_HOME="$BOOT_DIR/cargo-home" \
     CARGO_TARGET_DIR="$BOOT_DIR/target" \
     CARGO_NET_RETRY=5 \
-    "${CARGO_CMD[@]}" build --locked --release --bin omnisolo-release --manifest-path "$BOOT_DIR/lib/Cargo.toml" \
+    "${CARGO_CMD[@]}" build --locked --release --bin omni-release --manifest-path "$BOOT_DIR/lib/Cargo.toml" \
     >/dev/null 2>&1 \
     || { echo "[bootstrap] ERROR: Release CLI compilation failed." >&2; exit 1; }
 
-  BUILT_BIN="$BOOT_DIR/target/release/omnisolo-release"
+  BUILT_BIN="$BOOT_DIR/target/release/omni-release"
   if [ ! -f "$BUILT_BIN" ] || [ ! -x "$BUILT_BIN" ]; then
     echo "[bootstrap] ERROR: Compiled release CLI binary missing." >&2
     exit 1
@@ -778,7 +778,7 @@ if [ "$REQUIRE_SOURCE" -eq 0 ]; then
 fi
 
 if [ "${#CLI_ARGS[@]}" -eq 0 ]; then
-  echo "[bootstrap] ERROR: No omnisolo-release subcommand provided." >&2
+  echo "[bootstrap] ERROR: No omni-release subcommand provided." >&2
   exit 1
 fi
 
