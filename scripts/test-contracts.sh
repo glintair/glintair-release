@@ -35,13 +35,13 @@ if env -i PATH="$PATH" \
   exit 1
 fi
 if env -i PATH="$PATH" \
-  RELEASE_LIB_BIN_URL="https://example.com/omnisolo-release.tar.gz" \
+  RELEASE_LIB_BIN_URL="https://example.com/omni-release.tar.gz" \
   bash "$BOOTSTRAP" --dry-run --no-source >/dev/null 2>&1; then
   echo "[contracts] ERROR: Expected bootstrap-release.sh to refuse RELEASE_LIB_BIN_URL without RELEASE_LIB_BIN_SHA256 (--dry-run)." >&2
   exit 1
 fi
 if env -i PATH="$PATH" \
-  RELEASE_LIB_BIN_URL="https://example.com/omnisolo-release.tar.gz" \
+  RELEASE_LIB_BIN_URL="https://example.com/omni-release.tar.gz" \
   bash "$BOOTSTRAP" --no-source -- --version >/dev/null 2>&1; then
   echo "[contracts] ERROR: Expected bootstrap-release.sh to refuse RELEASE_LIB_BIN_URL without RELEASE_LIB_BIN_SHA256." >&2
   exit 1
@@ -120,7 +120,7 @@ mutations = [
     (
         "nightly.yml",
         "actions/cache mentioning release CLI",
-        lambda s: s + "\n      - uses: actions/cache@0000000000000000000000000000000000000000\n        with:\n          key: omnisolo-release\n",
+        lambda s: s + "\n      - uses: actions/cache@0000000000000000000000000000000000000000\n        with:\n          key: omni-release\n",
     ),
     (
         "release.yml",
