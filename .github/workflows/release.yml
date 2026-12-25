@@ -146,6 +146,7 @@ jobs:
           ASC_APP_ID: ${{ inputs.upload_to_app_store && secrets.ASC_APP_ID || '' }}
           INTERNAL_TESTER_EMAILS: ${{ inputs.upload_to_app_store && secrets.INTERNAL_TESTER_EMAILS || '' }}
           GLINTAIR_API_BASE: ${{ secrets.GLINTAIR_API_BASE }}
+          GLINTAIR_NATIVE_TURNSTILE_SECRET: ${{ secrets.GLINTAIR_NATIVE_TURNSTILE_SECRET }}
           GLINTAIR_MANIFEST_SIGNING_SECRET: ${{ secrets.GLINTAIR_MANIFEST_SIGNING_SECRET }}
           GLINTAIR_MANIFEST_SIGNING_KEY_ID: ${{ secrets.GLINTAIR_MANIFEST_SIGNING_KEY_ID || vars.GLINTAIR_MANIFEST_SIGNING_KEY_ID }}
           DIAGNOSTICS_PUBLIC_KEY_PEM: ${{ secrets.DIAGNOSTICS_PUBLIC_KEY_PEM }}
